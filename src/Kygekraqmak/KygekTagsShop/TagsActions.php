@@ -212,6 +212,12 @@ class TagsActions {
 	 * Sends a warning message if player doesn't have a tag
 	 */
 	public function unsetPlayerTag(Player $player) : void {
+		if (($this->config["enable-selling"] ?? true) !== true) {
+			$player->sendMessage(
+				$this->plugin->messages["kygektagsshop.warning.sellingdisabled"],
+			);
+			return;
+		}
 		$transactionKey = strtolower($player->getName());
 		if (isset($this->pendingTransactions[$transactionKey])) {
 			return;
@@ -312,6 +318,12 @@ class TagsActions {
 	 * Sends a warning message if player have a tag or player doesn't have enough money
 	 */
 	public function setPlayerTag(Player $player, int $tagid) : void {
+		if (($this->config["enable-buying"] ?? true) !== true) {
+			$player->sendMessage(
+				$this->plugin->messages["kygektagsshop.warning.buyingdisabled"],
+			);
+			return;
+		}
 		$transactionKey = strtolower($player->getName());
 		if (isset($this->pendingTransactions[$transactionKey])) {
 			return;

@@ -133,6 +133,14 @@ class TagsShop extends PluginBase implements Listener {
 			$this->prefix .
 				self::WARNING .
 				"You cannot buy tags because you haven't owned a tag!",
+			self::ROOT . ".warning.buyingdisabled" =>
+			$this->prefix .
+				self::WARNING .
+				"Buying tags is disabled!",
+			self::ROOT . ".warning.sellingdisabled" =>
+			$this->prefix .
+				self::WARNING .
+				"Selling tags is disabled!",
 			self::ROOT . ".warning.notenoughmoney" =>
 			$this->prefix .
 				self::WARNING .
@@ -166,7 +174,7 @@ class TagsShop extends PluginBase implements Listener {
 		];
 
 		$this->initializeLangs();
-		HConfig::verifyConfigVersion($this->getConfig(), "1.1.6");
+		HConfig::verifyConfigVersion($this->getConfig(), "1.1.7");
 
 		EconomyProviderAPI::init();
 		try {

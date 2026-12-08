@@ -37,12 +37,22 @@ class MenuForm {
 	}
 
 	public static function menuForm(Player $player) : void {
-		$form = new SimpleForm(function (Player $player, $data = null) {
+		$actions = [];
+		if (self::configBool("enable-buying", true)) {
+			$actions[] = "buy";
+		}
+		if (self::configBool("enable-selling", true)) {
+			$actions[] = "sell";
+		}
+		$actions[] = "exit";
+
+		$form = new SimpleForm(function (Player $player, $data = null) use ($actions) {
 			if ($data === null) {
 				return true;
 			}
-			switch ($data) {
-				case 0:
+			$action = is_int($data) ? ($actions[$data] ?? null) : null;
+			switch ($action) {
+				case "buy":
 					TagsShop::getAPI()->getPlayerTag($player, function (
 						int $tagid,
 					) use ($player) : void {
@@ -53,7 +63,7 @@ class MenuForm {
 						}
 					});
 					break;
-				case 1:
+				case "sell":
 					TagsShop::getAPI()->getPlayerTag($player, function (
 						int $tagid,
 					) use ($player) : void {
@@ -79,24 +89,16 @@ class MenuForm {
 				self::configString("main-content"),
 			),
 		);
-		$form->addButton(
-			Replace::replaceGeneric(
-				$player,
-				self::configString("main-buy-button"),
-			),
-		);
-		$form->addButton(
-			Replace::replaceGeneric(
-				$player,
-				self::configString("main-sell-button"),
-			),
-		);
-		$form->addButton(
-			Replace::replaceGeneric(
-				$player,
-				self::configString("main-exit-button"),
-			),
-		);
+		foreach ($actions as $action) {
+			$button = match ($action) {
+				"buy" => "main-buy-button",
+				"sell" => "main-sell-button",
+				default => "main-exit-button",
+			};
+			$form->addButton(
+				Replace::replaceGeneric($player, self::configString($button)),
+			);
+		}
 		$player->sendForm($form);
 	}
 
@@ -105,8 +107,8 @@ class MenuForm {
 		return is_string($value) ? $value : "";
 	}
 
-	protected static function configBool(string $key) : bool {
-		$value = self::getMain()->config[$key] ?? null;
+	protected static function configBool(string $key, bool $default = false) : bool {
+		$value = self::getMain()->config[$key] ?? $default;
 		return $value === true;
 	}
 }
