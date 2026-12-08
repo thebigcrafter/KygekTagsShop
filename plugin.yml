@@ -22,7 +22,7 @@
 #
 
 name: KygekTagsShop
-version: 1.1.8
+version: 1.1.9
 main: Kygekraqmak\KygekTagsShop\TagsShop
 api: 5.0.0
 authors: [Kygekraqmak, thebigcrafter]
@@ -33,4 +33,7 @@ permissions:
   kygektagsshop.tags:
     description: Allows player to use KygekTagsShop to buy and sell tags
     default: true
+  kygektagsshop.give:
+    description: Allows the sender to grant tag vouchers or visual tags
+    default: op
 ...

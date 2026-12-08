@@ -36,6 +36,9 @@ prefix: ""
 enable-buying: true
 enable-selling: true
 
+# Tag delivery mode. VISUAL applies the tag immediately; ITEM gives a redeemable name-tag voucher.
+tag-type: VISUAL
+
 # Whether to notify if SimpleEconomy plugin is not installed or enabled
 notify-no-economyapi: true
 

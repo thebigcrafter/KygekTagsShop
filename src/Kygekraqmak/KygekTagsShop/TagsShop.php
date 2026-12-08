@@ -31,7 +31,10 @@ use AxolotlBucketLabs\EconomyProviderAPI\EconomyProvider;
 use AxolotlBucketLabs\EconomyProviderAPI\EconomyProviderAPI;
 use AxolotlBucketLabs\EconomyProviderAPI\exception\MissingProviderDependencyException;
 use pocketmine\event\Listener;
+use pocketmine\event\player\PlayerEntityInteractEvent;
+use pocketmine\event\player\PlayerInteractEvent;
 use pocketmine\event\player\PlayerJoinEvent;
+use pocketmine\event\player\PlayerItemUseEvent;
 use pocketmine\plugin\Plugin;
 use pocketmine\plugin\PluginBase;
 use pocketmine\utils\Config;
@@ -150,18 +153,54 @@ class TagsShop extends PluginBase implements Listener {
 			$this->prefix .
 				self::WARNING .
 				"The transaction failed; your tag was not changed.",
+			self::ROOT . ".warning.invalidtagvoucher" =>
+			$this->prefix .
+				self::WARNING .
+				"This tag voucher is invalid or its tag no longer exists.",
+			self::ROOT . ".warning.playeralreadyowns" =>
+			$this->prefix .
+				self::WARNING .
+				"You already own this tag, so the voucher was not used.",
+			self::ROOT . ".warning.inventoryfull" =>
+			$this->prefix .
+				self::WARNING .
+				"You need an empty inventory slot to receive this tag voucher.",
+			self::ROOT . ".warning.tagnotfound" =>
+			$this->prefix .
+				self::WARNING .
+				"No configured tag matches {tag}.",
+			self::ROOT . ".warning.playernotfound" =>
+			$this->prefix .
+				self::WARNING .
+				"Player {player} is not online.",
 			self::ROOT . ".info.economybuytagsuccess" =>
 			$this->prefix .
 				self::INFO .
 				"Successfully set your tag for {price}",
+			self::ROOT . ".info.economybuyvouchersuccess" =>
+			$this->prefix .
+				self::INFO .
+				"Purchased a tag voucher for {price}. Right-click to claim it.",
 			self::ROOT . ".info.freebuytagsuccess" =>
 			$this->prefix . self::INFO . "Successfully set your tag",
+			self::ROOT . ".info.freebuyvouchersuccess" =>
+			$this->prefix . self::INFO . "Received a tag voucher. Right-click to claim it.",
 			self::ROOT . ".info.economyselltagsuccess" =>
 			$this->prefix .
 				self::INFO .
 				"Successfully sold your tag for {price}",
 			self::ROOT . ".info.freeselltagsuccess" =>
 			$this->prefix . self::INFO . "Successfully sold your tag",
+			self::ROOT . ".info.tagvoucherclaimed" =>
+			$this->prefix . self::INFO . "You claimed the {tag} tag.",
+			self::ROOT . ".info.tagvoucherreceived" =>
+			$this->prefix . self::INFO . "Received a tag voucher for {tag}.",
+			self::ROOT . ".info.tagvisualreceived" =>
+			$this->prefix . self::INFO . "Your active tag is now {tag}.",
+			self::ROOT . ".info.tagvouchergiven" =>
+			$this->prefix . self::INFO . "Gave {player} a voucher for {tag}.",
+			self::ROOT . ".info.tagvisualgiven" =>
+			$this->prefix . self::INFO . "Granted {tag} to {player}.",
 			self::ROOT .
 				".notice.outdatedconfig" => "Your configuration file is outdated, updating the config.yml...",
 			self::ROOT .
@@ -175,7 +214,7 @@ class TagsShop extends PluginBase implements Listener {
 		];
 
 		$this->initializeLangs();
-		HConfig::verifyConfigVersion($this->getConfig(), "1.1.8");
+		HConfig::verifyConfigVersion($this->getConfig(), "1.1.9");
 
 		EconomyProviderAPI::init();
 		try {
@@ -217,7 +256,10 @@ class TagsShop extends PluginBase implements Listener {
 			: "Buy tags here!";
 		$rawAliases = $this->config["command-aliases"] ?? [];
 		$cmdalias = is_array($rawAliases)
-			? array_values(array_filter($rawAliases, static fn(mixed $alias): bool => is_string($alias)))
+			? array_values(array_unique(array_merge(
+				["tag"],
+				array_filter($rawAliases, static fn(mixed $alias): bool => is_string($alias)),
+			)))
 			: [];
 		$this->getServer()
 			->getPluginManager()
@@ -244,6 +286,7 @@ class TagsShop extends PluginBase implements Listener {
 		$defaults = [
 			"enable-buying" => true,
 			"enable-selling" => true,
+			"tag-type" => "VISUAL",
 			"main-locker-button" => "Tag Locker",
 			"buy-empty-title" => "KygekTagsShop - Buy Tag",
 			"buy-empty-content" => "You already own every configured tag.",
@@ -267,8 +310,8 @@ class TagsShop extends PluginBase implements Listener {
 			$config->set("buy-content", "What tag do you want to buy? You can own multiple tags.");
 			$changed = true;
 		}
-		if ($config->get("config-version") !== "1.1.8") {
-			$config->set("config-version", "1.1.8");
+		if ($config->get("config-version") !== "1.1.9") {
+			$config->set("config-version", "1.1.9");
 			$changed = true;
 		}
 
@@ -344,6 +387,43 @@ class TagsShop extends PluginBase implements Listener {
 				self::getAPI()->selectPlayerTag($player, $tagid);
 			}
 		});
+	}
+
+	/** @priority HIGHEST */
+	public function onVoucherUseOnBlock(PlayerInteractEvent $event) : void {
+		if ($event->getAction() !== PlayerInteractEvent::RIGHT_CLICK_BLOCK) {
+			return;
+		}
+		$item = $event->getItem();
+		$api = self::getAPI();
+		if (!$api->isTagVoucher($item)) {
+			return;
+		}
+		$event->setUseItem(false);
+		$api->claimTagVoucher($event->getPlayer(), $item);
+	}
+
+	/** @priority HIGHEST */
+	public function onVoucherUse(PlayerItemUseEvent $event) : void {
+		$item = $event->getItem();
+		$api = self::getAPI();
+		if (!$api->isTagVoucher($item)) {
+			return;
+		}
+		$event->cancel();
+		$api->claimTagVoucher($event->getPlayer(), $item);
+	}
+
+	/** @priority HIGHEST */
+	public function onVoucherUseOnEntity(PlayerEntityInteractEvent $event) : void {
+		$player = $event->getPlayer();
+		$item = $player->getInventory()->getItemInHand();
+		$api = self::getAPI();
+		if (!$api->isTagVoucher($item)) {
+			return;
+		}
+		$event->cancel();
+		$api->claimTagVoucher($player, $item);
 	}
 
 	public function fileExists() : bool {

@@ -22,6 +22,7 @@ KygekTagsShop is an Axolotl-PM plugin that lets players buy, sell and display co
 
 - Buy and sell tags through an in-game form interface.
 - Own multiple tags and choose an active tag from the Tag Locker.
+- Choose visual tags or redeemable name-tag vouchers with the `tag-type` setting.
 - Configure tag prices, required permissions and display-name formatting.
 - Enable or disable buying and selling independently in the configuration.
 - Support optional SimpleEconomy balances through [EconomyProviderAPI](https://github.com/AxolotlBucketLabs/EconomyProviderAPI) and PurePerms tag permissions.
@@ -44,8 +45,10 @@ Development builds may contain unfinished changes and should be tested on a stag
 | Command | Permission | Description |
 | --- | --- | --- |
 | `/tagsshop` | `kygektagsshop.tags` | Open the tag shop. |
+| `/tag <tag-id-or-name> <player> [item|visual]` | `kygektagsshop.give` | Give a voucher or grant and activate a tag. |
+| `/tagsshop give <tag-id-or-name> <player> [item|visual]` | `kygektagsshop.give` | Namespaced alternative for the give command. |
 
-The command is player-only. Its description and aliases can be changed with `command-desc` and `command-aliases` in `config.yml`.
+The shop command is player-only. The give command can be run by an operator or the console. Its tag argument can be a zero-based tag ID or a visible tag name. If the optional type is omitted, the command uses the configured `tag-type`. A voucher is a tradeable name tag. Right-click it on a block, in the air or on an entity to claim it. The `/tagsshop give` form remains available if another plugin takes the `/tag` alias. The shop command description and additional aliases can be changed with `command-desc` and `command-aliases` in `config.yml`.
 
 ## Configuration
 
@@ -55,6 +58,7 @@ The generated `config.yml` controls:
 - Command description and aliases.
 - Whether the plugin returns to a previous form after closing one.
 - The tag list, prices, required permissions, independent buy and sell switches, and player display-name format.
+- `tag-type`, which is `VISUAL` by default or `ITEM` to issue claimable name-tag vouchers for shop purchases.
 - SQLite or MySQL connection settings and the asynchronous query worker limit.
 
 The default database is SQLite. Configure the `database.mysql` section only when `database.type` is set to `mysql`. Keep database credentials outside public repositories and avoid using a root database account.
@@ -70,6 +74,12 @@ Tag IDs are zero-based and follow the order of the configured `tags` list. `getP
 ```
 
 Pass `false` for `activate` to add the tag to the player's locker without changing their active tag.
+
+Crate and reward plugins can create an item-mode reward with `giveTagVoucher()`:
+
+```php
+\Kygekraqmak\KygekTagsShop\TagsShop::getAPI()->giveTagVoucher($player, $tagId);
+```
 
 `getDataLocation()` returns the configured SQLite database path, resolved relative to the plugin data folder when necessary. It returns an empty string when the configured backend does not use a local SQLite file.
 

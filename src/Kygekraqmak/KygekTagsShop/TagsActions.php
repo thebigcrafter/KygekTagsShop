@@ -30,7 +30,11 @@ use Closure;
 use Kygekraqmak\KygekTagsShop\event\TagBuyEvent;
 use Kygekraqmak\KygekTagsShop\event\TagSellEvent;
 use AxolotlBucketLabs\EconomyProviderAPI\EconomyProvider;
+use pocketmine\item\Item;
+use pocketmine\item\ItemTypeIds;
+use pocketmine\item\VanillaItems;
 use pocketmine\player\Player;
+use pocketmine\utils\TextFormat;
 use poggit\libasynql\DataConnector;
 use function array_keys;
 use function array_values;
@@ -50,7 +54,8 @@ use function strtolower;
  * @package Kygekraqmak\KygekTagsShop
  */
 class TagsActions {
-	public const API_VERSION = 1.3;
+	public const API_VERSION = 1.4;
+	private const VOUCHER_NBT_KEY = "kygektagsshop_voucher";
 
 	/** @var TagsShop */
 	private $plugin;
@@ -216,6 +221,201 @@ class TagsActions {
 			},
 			$onError,
 		);
+	}
+
+	/**
+	 * Returns the configured tag delivery type, defaulting to visual tags for older configs.
+	 */
+	public function getTagType() : string {
+		$type = $this->config["tag-type"] ?? null;
+		return is_string($type) && strtolower($type) === "item" ? "ITEM" : "VISUAL";
+	}
+
+	/**
+	 * Finds a configured tag by ID or by its visible name, ignoring Minecraft formatting codes.
+	 */
+	public function findTagId(string $identifier) : ?int {
+		$tags = $this->getAllTags();
+		if ($tags === null) {
+			return null;
+		}
+		if (ctype_digit($identifier)) {
+			$tagId = (int) $identifier;
+			return isset($tags[$tagId]) ? $tagId : null;
+		}
+
+		$needle = strtolower(trim(TextFormat::clean(str_replace("&", "§", $identifier))));
+		foreach ($tags as $tagId => $tag) {
+			$name = array_key_first($tag);
+			if (is_string($name) && strtolower(trim(TextFormat::clean($name))) === $needle) {
+				return $tagId;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Creates an item voucher for the given configured tag.
+	 */
+	public function createTagVoucher(int $tagid) : ?Item {
+		$tagName = $this->getTagName($tagid);
+		if ($tagName === null) {
+			return null;
+		}
+
+		$item = VanillaItems::NAME_TAG();
+		$item->setCustomName($tagName . TextFormat::RESET . TextFormat::GRAY . " (Tag Voucher)");
+		$voucherTag = $item->getNamedTag()->getCompoundTag(self::VOUCHER_NBT_KEY);
+		if ($voucherTag === null) {
+			$voucherTag = new \pocketmine\nbt\tag\CompoundTag();
+		}
+		$voucherTag->setInt("tagid", $tagid);
+		$voucherTag->setString("tagname", $tagName);
+		$item->getNamedTag()->setTag(self::VOUCHER_NBT_KEY, $voucherTag);
+		return $item;
+	}
+
+	/**
+	 * Checks whether an item carries a KygekTagsShop voucher marker.
+	 */
+	public function isTagVoucher(Item $item) : bool {
+		return $item->getTypeId() === ItemTypeIds::NAME_TAG &&
+			$item->getNamedTag()->getCompoundTag(self::VOUCHER_NBT_KEY) !== null;
+	}
+
+	/**
+	 * Gives a player a voucher without charging money. Intended for crates and reward integrations.
+	 *
+	 * @param Closure(): void|null $onSuccess
+	 * @param Closure(): void|null $onError
+	 */
+	public function giveTagVoucher(
+		Player $player,
+		int $tagid,
+		?Closure $onSuccess = null,
+		?Closure $onError = null,
+	) : void {
+		$item = $this->createTagVoucher($tagid);
+		if ($item === null || !$player->getInventory()->canAddItem($item)) {
+			$onError?->__invoke();
+			return;
+		}
+		if ($player->getInventory()->addItem($item) !== []) {
+			$onError?->__invoke();
+			return;
+		}
+		$onSuccess?->__invoke();
+	}
+
+	/**
+	 * Redeems one voucher held by the player and activates its configured tag.
+	 */
+	public function claimTagVoucher(Player $player, Item $usedItem) : void {
+		if (!$this->isTagVoucher($usedItem)) {
+			return;
+		}
+		$usedTag = $this->resolveVoucherTagId($usedItem);
+		if ($usedTag === null) {
+			$player->sendMessage($this->plugin->messages["kygektagsshop.warning.invalidtagvoucher"]);
+			return;
+		}
+
+		$inventory = $player->getInventory();
+		$heldItem = $inventory->getItemInHand();
+		if (!$this->isTagVoucher($heldItem) || $this->resolveVoucherTagId($heldItem) !== $usedTag) {
+			return;
+		}
+
+		$transactionKey = strtolower($player->getName());
+		if (isset($this->pendingTransactions[$transactionKey])) {
+			return;
+		}
+		$this->pendingTransactions[$transactionKey] = true;
+		$voucher = clone $heldItem;
+		$voucher->setCount(1);
+		if ($heldItem->getCount() === 1) {
+			$inventory->setItemInHand(VanillaItems::AIR());
+		} else {
+			$heldItem->setCount($heldItem->getCount() - 1);
+			$inventory->setItemInHand($heldItem);
+		}
+
+		$this->getPlayerTags($player, function (array $tagIds) use (
+			$player,
+			$voucher,
+			$usedTag,
+			$transactionKey,
+		) : void {
+			if (in_array($usedTag, $tagIds, true)) {
+				$this->restoreVoucher($player, $voucher);
+				unset($this->pendingTransactions[$transactionKey]);
+				$player->sendMessage($this->plugin->messages["kygektagsshop.warning.playeralreadyowns"]);
+				return;
+			}
+
+			$this->setData($player, $usedTag, function () use ($player, $usedTag, $transactionKey) : void {
+				unset($this->pendingTransactions[$transactionKey]);
+				$this->setUperm($player, $usedTag);
+				$this->applyTagDisplayName($player, $usedTag);
+				$tagName = $this->getTagName($usedTag) ?? "";
+				$player->sendMessage(str_replace("{tag}", TextFormat::clean($tagName), $this->plugin->messages["kygektagsshop.info.tagvoucherclaimed"]));
+			}, function () use ($player, $usedTag, $voucher, $transactionKey) : void {
+				$this->data->executeChange(
+					"kygektagsshop.remove_owned",
+					["player" => strtolower($player->getName()), "tagid" => $usedTag],
+					function () use ($player, $voucher, $transactionKey) : void {
+						$this->restoreVoucher($player, $voucher);
+						unset($this->pendingTransactions[$transactionKey]);
+						$player->sendMessage($this->plugin->messages["kygektagsshop.warning.transactionfailed"]);
+					},
+					function () use ($player, $voucher, $transactionKey) : void {
+						$this->plugin->getLogger()->warning("KygekTagsShop could not roll back a failed tag voucher claim.");
+						$this->restoreVoucher($player, $voucher);
+						unset($this->pendingTransactions[$transactionKey]);
+						$player->sendMessage($this->plugin->messages["kygektagsshop.warning.transactionfailed"]);
+					},
+				);
+			});
+		}, function () use ($player, $voucher, $transactionKey) : void {
+			$this->restoreVoucher($player, $voucher);
+			unset($this->pendingTransactions[$transactionKey]);
+			$player->sendMessage($this->plugin->messages["kygektagsshop.warning.transactionfailed"]);
+		});
+	}
+
+	private function resolveVoucherTagId(Item $item) : ?int {
+		$voucher = $item->getNamedTag()->getCompoundTag(self::VOUCHER_NBT_KEY);
+		if ($voucher === null) {
+			return null;
+		}
+
+		$tagName = $voucher->getString("tagname", "");
+		$tagId = $voucher->getInt("tagid", -1);
+		if ($this->getTagName($tagId) === $tagName) {
+			return $tagId;
+		}
+
+		$tags = $this->getAllTags();
+		if ($tags === null) {
+			return null;
+		}
+		foreach ($tags as $currentId => $tag) {
+			if (array_key_first($tag) === $tagName) {
+				return $currentId;
+			}
+		}
+		return null;
+	}
+
+	private function restoreVoucher(Player $player, Item $voucher) : void {
+		if ($player->isConnected() && $player->getInventory()->canAddItem($voucher)) {
+			$leftovers = $player->getInventory()->addItem($voucher);
+			if ($leftovers === []) {
+				return;
+			}
+			$voucher = $leftovers[0];
+		}
+		$player->getWorld()->dropItem($player->getPosition(), $voucher);
 	}
 
 	/**
@@ -527,6 +727,43 @@ class TagsActions {
 		}
 	}
 
+	private function canReceiveVoucher(Player $player, int $tagid) : bool {
+		$voucher = $this->createTagVoucher($tagid);
+		return $voucher !== null && $player->getInventory()->canAddItem($voucher);
+	}
+
+	private function completeItemPurchase(Player $player, int $tagid, string $transactionKey, ?int $price) : void {
+		$this->giveTagVoucher($player, $tagid, function () use ($player, $tagid, $transactionKey, $price) : void {
+			unset($this->pendingTransactions[$transactionKey]);
+			(new TagBuyEvent($player, $tagid))->call();
+			$message = $price === null
+				? $this->plugin->messages["kygektagsshop.info.freebuyvouchersuccess"]
+				: str_replace(
+					"{price}",
+					"$" . $price,
+					$this->plugin->messages["kygektagsshop.info.economybuyvouchersuccess"],
+				);
+			$player->sendMessage($message);
+		}, function () use ($player, $price, $transactionKey) : void {
+			if ($price === null) {
+				unset($this->pendingTransactions[$transactionKey]);
+				$player->sendMessage($this->plugin->messages["kygektagsshop.warning.inventoryfull"]);
+				return;
+			}
+			$this->getEconomyProvider()->addMoney(
+				$player,
+				$price,
+				function (bool $refunded) use ($player, $transactionKey) : void {
+					unset($this->pendingTransactions[$transactionKey]);
+					if (!$refunded) {
+						$this->plugin->getLogger()->warning("KygekTagsShop could not refund a failed tag voucher purchase.");
+					}
+					$player->sendMessage($this->plugin->messages["kygektagsshop.warning.inventoryfull"]);
+				},
+			);
+		});
+	}
+
 	/**
 	 * Sets a tag to player
 	 *
@@ -557,6 +794,11 @@ class TagsActions {
 				$player->sendMessage(
 					$this->plugin->messages["kygektagsshop.warning.playerhastag"],
 				);
+				return;
+			}
+			if ($this->getTagType() === "ITEM" && !$this->canReceiveVoucher($player, $tagid)) {
+				unset($this->pendingTransactions[$transactionKey]);
+				$player->sendMessage($this->plugin->messages["kygektagsshop.warning.inventoryfull"]);
 				return;
 			}
 			if ($this->economyEnabled) {
@@ -599,6 +841,10 @@ class TagsActions {
 									);
 									return;
 								}
+							if ($this->getTagType() === "ITEM") {
+								$this->completeItemPurchase($player, $tagid, $transactionKey, $tagprice);
+								return;
+							}
 
 								$this->setData($player, $tagid, function () use ($player, $tagid, $tagprice, $transactionKey) : void {
 									unset($this->pendingTransactions[$transactionKey]);
@@ -634,6 +880,10 @@ class TagsActions {
 						);
 					},
 				);
+				return;
+			}
+			if ($this->getTagType() === "ITEM") {
+				$this->completeItemPurchase($player, $tagid, $transactionKey, null);
 				return;
 			}
 

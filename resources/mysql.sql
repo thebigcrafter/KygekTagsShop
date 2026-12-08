@@ -63,6 +63,13 @@ INSERT IGNORE INTO kygektagsshop_owned (player, tagid)
 VALUES (:player, :tagid);
 -- # }
 
+-- # { remove_owned
+-- #    :player string
+-- #    :tagid int
+DELETE FROM kygektagsshop_owned
+WHERE player = :player AND tagid = :tagid;
+-- # }
+
 -- # { remove_owned_and_select
 -- #    :player string
 -- #    :tagid int

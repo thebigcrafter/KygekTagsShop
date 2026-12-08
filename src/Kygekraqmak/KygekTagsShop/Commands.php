@@ -31,6 +31,10 @@ use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
 use pocketmine\player\Player;
 use pocketmine\plugin\PluginOwned;
+use pocketmine\utils\TextFormat;
+use function str_ends_with;
+use function str_replace;
+use function strtolower;
 
 class Commands extends Command implements PluginOwned {
 	/** @var TagsShop */
@@ -41,9 +45,8 @@ class Commands extends Command implements PluginOwned {
 		$desc = empty($desc) ? "Buy and sell your tags using money" : $desc;
 
 		parent::__construct("tagsshop");
-		$this->setPermission("kygektagsshop.tags");
 		$this->setAliases($aliases);
-		$this->setUsage("/tagsshop");
+		$this->setUsage("/tagsshop [give <tag-id-or-name> <player> [item|visual]]");
 		$this->setDescription($desc);
 	}
 
@@ -52,23 +55,89 @@ class Commands extends Command implements PluginOwned {
 		string $commandLabel,
 		array $args,
 	) : bool {
+		$plugin = $this->getOwningPlugin();
+		$label = strtolower($commandLabel);
+		$shortTagCommand = $label === "tag" || str_ends_with($label, ":tag");
+		$giveCommand = $shortTagCommand || strtolower($args[0] ?? "") === "give";
+		if ($giveCommand) {
+			if (!$sender->hasPermission("kygektagsshop.give")) {
+				$sender->sendMessage($plugin->messages["kygektagsshop.warning.nopermission"]);
+				return true;
+			}
+
+			$offset = $shortTagCommand ? 0 : 1;
+			if (!isset($args[$offset], $args[$offset + 1]) || count($args) > $offset + 3) {
+				$sender->sendMessage("Usage: /tag <tag-id-or-name> <player> [item|visual]");
+				return true;
+			}
+			$tagId = TagsShop::getAPI()->findTagId($args[$offset]);
+			if ($tagId === null) {
+				$sender->sendMessage(str_replace("{tag}", $args[$offset], $plugin->messages["kygektagsshop.warning.tagnotfound"]));
+				return true;
+			}
+			$target = $plugin->getServer()->getPlayerExact($args[$offset + 1]);
+			if ($target === null) {
+				$sender->sendMessage(str_replace("{player}", $args[$offset + 1], $plugin->messages["kygektagsshop.warning.playernotfound"]));
+				return true;
+			}
+
+			$type = strtolower($args[$offset + 2] ?? TagsShop::getAPI()->getTagType());
+			if ($type !== "item" && $type !== "visual") {
+				$sender->sendMessage("Usage: /tag <tag-id-or-name> <player> [item|visual]");
+				return true;
+			}
+			$tagName = TagsShop::getAPI()->getTagName($tagId) ?? $args[$offset];
+			$cleanTagName = TextFormat::clean($tagName);
+			if ($type === "item") {
+				TagsShop::getAPI()->giveTagVoucher(
+					$target,
+					$tagId,
+					function () use ($sender, $target, $plugin, $cleanTagName) : void {
+						$target->sendMessage(str_replace("{tag}", $cleanTagName, $plugin->messages["kygektagsshop.info.tagvoucherreceived"]));
+						$message = str_replace(["{player}", "{tag}"], [$target->getName(), $cleanTagName], $plugin->messages["kygektagsshop.info.tagvouchergiven"]);
+						$sender->sendMessage($message);
+					},
+					function () use ($sender, $target, $plugin) : void {
+						$target->sendMessage($plugin->messages["kygektagsshop.warning.inventoryfull"]);
+						$sender->sendMessage($plugin->messages["kygektagsshop.warning.inventoryfull"]);
+					},
+				);
+				return true;
+			}
+
+			TagsShop::getAPI()->grantPlayerTag(
+				$target,
+				$tagId,
+				activate: true,
+				onSuccess: function () use ($sender, $target, $plugin, $cleanTagName) : void {
+					$target->sendMessage(str_replace("{tag}", $cleanTagName, $plugin->messages["kygektagsshop.info.tagvisualreceived"]));
+					$message = str_replace(["{player}", "{tag}"], [$target->getName(), $cleanTagName], $plugin->messages["kygektagsshop.info.tagvisualgiven"]);
+					$sender->sendMessage($message);
+				},
+				onError: function () use ($sender, $plugin) : void {
+					$sender->sendMessage($plugin->messages["kygektagsshop.warning.transactionfailed"]);
+				},
+			);
+			return true;
+		}
+
 		if (!$sender instanceof Player) {
 			$sender->sendMessage(
-				$this->getOwningPlugin()->messages["kygektagsshop.warning.notplayer"],
+				$plugin->messages["kygektagsshop.warning.notplayer"],
 			);
 			return true;
 		}
 
 		if (!$sender->hasPermission("kygektagsshop.tags")) {
 			$sender->sendMessage(
-				$this->getOwningPlugin()->messages["kygektagsshop.warning.nopermission"],
+				$plugin->messages["kygektagsshop.warning.nopermission"],
 			);
 			return true;
 		}
 
-		if (!$this->getOwningPlugin()->fileExists()) {
+		if (!$plugin->fileExists()) {
 			$sender->sendMessage(
-				$this->getOwningPlugin()->messages["kygektagsshop.warning.filemissing"],
+				$plugin->messages["kygektagsshop.warning.filemissing"],
 			);
 			return true;
 		}
