@@ -6,6 +6,9 @@
 [![License](https://img.shields.io/github/license/thebigcrafter/KygekTagsShop)](LICENSE)
 [![Discord](https://img.shields.io/discord/1087729577004122112?label=Discord&color=5865F2&logo=discord)](https://discord.gg/PykBfE2TZ9)
 
+> [!IMPORTANT]
+> Since version `1.1.5`, thebigcrafter's KygekTagsShop plugin is tailored mainly to work with the [Axolotl-PM](https://github.com/axolotl-pm/PocketMine-MP) server software. Plugin support on other post-PMMP forks are not guaranteed nor endorsed by thebigcrafter; if you would like to expand support into other post-PMMP forks, consider forking the [*`PM5-PMMP`*](https://github.com/thebigcrafter/KygekTagsShop/tree/pm5-pmmp) branch (which will bring you back to the original PMMP 5 version) into a new repository.
+
 ## Requirements
 
 - PHP 8.4.
