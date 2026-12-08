@@ -1,5 +1,18 @@
 # KygekTagsShop
 
+[![Build](https://github.com/thebigcrafter/KygekTagsShop/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/thebigcrafter/KygekTagsShop/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/thebigcrafter/KygekTagsShop)](https://github.com/thebigcrafter/KygekTagsShop/releases)
+[![Downloads](https://img.shields.io/github/downloads/thebigcrafter/KygekTagsShop/total)](https://github.com/thebigcrafter/KygekTagsShop/releases)
+[![License](https://img.shields.io/github/license/thebigcrafter/KygekTagsShop)](LICENSE)
+[![Discord](https://img.shields.io/discord/1087729577004122112?label=Discord&color=5865F2&logo=discord)](https://discord.gg/PykBfE2TZ9)
+
+## Requirements
+
+- PHP 8.4.
+- Axolotl-PM API 5.0.0 minimum, with compatibility checked through PocketMine-MP release 5.52.0.
+- SimpleEconomy is optional. When it is unavailable, the plugin follows the configured no-economy behavior and tags are free.
+- PurePerms is optional. When it is available, tag permissions are managed through it.
+
 KygekTagsShop is an Axolotl-PM plugin that lets players buy, sell and display configurable name tags through forms.
 
 ## Features
@@ -11,12 +24,6 @@ KygekTagsShop is an Axolotl-PM plugin that lets players buy, sell and display co
 - Customize messages, language, command aliases and form text.
 - Provide an API and `TagBuyEvent`/`TagSellEvent` events for addons.
 - Support the following bundled languages: English, Indonesian, Spanish, Romanian, French, German, Turkish, Vietnamese and Russian.
-
-## Requirements
-
-- Axolotl-PM API 5.
-- SimpleEconomy is optional. When it is unavailable, the plugin follows the configured no-economy behavior and tags are free.
-- PurePerms is optional. When it is available, tag permissions are managed through it.
 
 ## Installation
 

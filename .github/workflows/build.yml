@@ -1,6 +1,11 @@
 name: Build and validate KygekTagsShop plugin
+
 on:
   push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,9 +19,9 @@ jobs:
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
 
       - name: Set up PHP environment
-        uses: shivammathur/setup-php@5a89ae6dd61c772780c51d7542f4374d76990a0b
+        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122
         with:
-          php-version: '8.2'
+          php-version: '8.4'
 
       - name: Install locked Composer dependencies
         run: composer install --ignore-platform-reqs --no-interaction --no-progress --prefer-dist
@@ -25,16 +30,16 @@ jobs:
         run: composer run test:api
 
   static-analysis:
-    name: Analyze PHP code with PHPStan
+    name: Analyze PHP code with PHPStan at maximum level
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
 
       - name: Set up PHP environment
-        uses: shivammathur/setup-php@5a89ae6dd61c772780c51d7542f4374d76990a0b
+        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122
         with:
-          php-version: '8.2'
+          php-version: '8.4'
 
       - name: Install locked Composer dependencies
         run: composer install --ignore-platform-reqs --no-interaction --no-progress --prefer-dist
@@ -48,13 +53,17 @@ jobs:
         run: composer run analyse
 
   build-phar:
-    name: Build KygekTagsShop PHAR
-    uses: AxolotlBucketLabs/DevTools/.github/workflows/build-plugin.yml@latest
+    name: Build KygekTagsShop for Axolotl-PM ${{ matrix.axolotl-ref }}
+    strategy:
+      fail-fast: false
+      matrix:
+        axolotl-ref: ['5.0.0', '5.52.0']
+    uses: AxolotlBucketLabs/DevTools/.github/workflows/build-plugin.yml@eee356da8a8faa7a34b26fa179c2af64c36cb074
     with:
-      axolotl-ref: e881fc1bc1c401545baf6bd1f824e41ff3f57bd1
+      axolotl-ref: ${{ matrix.axolotl-ref }}
       prepare-dependencies: true
       virions: .devtools-virions
       php-version: '8.4'
       pm-version-major: '5'
       phpstan: off
-      artifact-name: KygekTagsShop-${{ github.sha }}
+      artifact-name: KygekTagsShop-${{ matrix.axolotl-ref }}-${{ github.sha }}

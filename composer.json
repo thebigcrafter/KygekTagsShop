@@ -38,7 +38,7 @@
         "sof3/pharynx": "^0.2",
         "friendsofphp/php-cs-fixer": "^3.17",
         "phpstan/phpstan": "^2.1",
-        "axolotl-pm/pocketmine-mp": "5.51.1"
+        "axolotl-pm/pocketmine-mp": "5.52.0"
     },
     "license": "GPL-3.0-or-later",
     "autoload": {
@@ -49,5 +49,10 @@
     "scripts": {
         "analyse": "vendor/bin/phpstan analyse -c phpstan.neon.dist",
         "test:api": "php tests/api-get-data-location.php"
+    },
+    "config": {
+        "platform": {
+            "php": "8.4"
+        }
     }
 }
