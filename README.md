@@ -21,6 +21,7 @@ KygekTagsShop is an Axolotl-PM plugin that lets players buy, sell and display co
 ## Features
 
 - Buy and sell tags through an in-game form interface.
+- Own multiple tags and choose an active tag from the Tag Locker.
 - Configure tag prices, required permissions and display-name formatting.
 - Enable or disable buying and selling independently in the configuration.
 - Support optional SimpleEconomy balances through [EconomyProviderAPI](https://github.com/AxolotlBucketLabs/EconomyProviderAPI) and PurePerms tag permissions.
@@ -53,7 +54,7 @@ The generated `config.yml` controls:
 - Language, message prefix and form text.
 - Command description and aliases.
 - Whether the plugin returns to a previous form after closing one.
-- The tag list, prices, required permissions and player display-name format.
+- The tag list, prices, required permissions, independent buy and sell switches, and player display-name format.
 - SQLite or MySQL connection settings and the asynchronous query worker limit.
 
 The default database is SQLite. Configure the `database.mysql` section only when `database.type` is set to `mysql`. Keep database credentials outside public repositories and avoid using a root database account.
@@ -61,6 +62,14 @@ The default database is SQLite. Configure the `database.mysql` section only when
 ## Developer API
 
 Addons can access the API through `Kygekraqmak\KygekTagsShop\TagsShop::getAPI()`.
+
+Tag IDs are zero-based and follow the order of the configured `tags` list. `getPlayerTag()` returns the active tag ID, while `getPlayerTags()` returns every owned tag ID. Use `selectPlayerTag()` to activate an owned tag without charging the player. Crate and reward plugins can grant tags without using the shop with `grantPlayerTag()`:
+
+```php
+\Kygekraqmak\KygekTagsShop\TagsShop::getAPI()->grantPlayerTag($player, $tagId, activate: true);
+```
+
+Pass `false` for `activate` to add the tag to the player's locker without changing their active tag.
 
 `getDataLocation()` returns the configured SQLite database path, resolved relative to the plugin data folder when necessary. It returns an empty string when the configured backend does not use a local SQLite file.
 

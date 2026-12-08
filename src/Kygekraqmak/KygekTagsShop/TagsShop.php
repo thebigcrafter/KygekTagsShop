@@ -92,6 +92,7 @@ class TagsShop extends PluginBase implements Listener {
 
 	protected function onEnable() : void {
 		self::$instance = $this;
+		$this->migrateConfig();
 
 		$this->config = [];
 		foreach ($this->getConfig()->getAll() as $key => $value) {
@@ -174,7 +175,7 @@ class TagsShop extends PluginBase implements Listener {
 		];
 
 		$this->initializeLangs();
-		HConfig::verifyConfigVersion($this->getConfig(), "1.1.7");
+		HConfig::verifyConfigVersion($this->getConfig(), "1.1.8");
 
 		EconomyProviderAPI::init();
 		try {
@@ -236,6 +237,44 @@ class TagsShop extends PluginBase implements Listener {
 			$this->economyProvider,
 		);
 		Hydrogen::checkForUpdates($this);
+	}
+
+	private function migrateConfig() : void {
+		$config = $this->getConfig();
+		$defaults = [
+			"enable-buying" => true,
+			"enable-selling" => true,
+			"main-locker-button" => "Tag Locker",
+			"buy-empty-title" => "KygekTagsShop - Buy Tag",
+			"buy-empty-content" => "You already own every configured tag.",
+			"buy-empty-button" => "Back",
+			"locker-title" => "KygekTagsShop - Tag Locker",
+			"locker-content" => "Select a tag to make it active.",
+			"locker-empty-content" => "You do not own any tags yet.",
+			"locker-active-prefix" => "§a[Active] §r",
+			"locker-unequip-button" => "Unequip active tag",
+			"locker-back-button" => "Back",
+		];
+		$changed = false;
+		foreach ($defaults as $key => $default) {
+			if ($config->get($key) === null) {
+				$config->set($key, $default);
+				$changed = true;
+			}
+		}
+
+		if ($config->get("buy-content") === "What tag do you want to buy? You can only have 1 tag at a time!") {
+			$config->set("buy-content", "What tag do you want to buy? You can own multiple tags.");
+			$changed = true;
+		}
+		if ($config->get("config-version") !== "1.1.8") {
+			$config->set("config-version", "1.1.8");
+			$changed = true;
+		}
+
+		if ($changed) {
+			$config->save();
+		}
 	}
 
 	private function initializeLangs() : void {
@@ -302,11 +341,7 @@ class TagsShop extends PluginBase implements Listener {
 			$player,
 		) : void {
 			if ($tagid >= 0 && self::getAPI()->tagExists($tagid)) {
-				$player->setDisplayName(
-					$player->getName() .
-						" " .
-						self::getAPI()->getTagName($tagid),
-				);
+				self::getAPI()->selectPlayerTag($player, $tagid);
 			}
 		});
 	}

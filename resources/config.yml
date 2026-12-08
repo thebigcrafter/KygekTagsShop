@@ -53,12 +53,13 @@ main-title: "KygekTagsShop - Menu"
 main-content: "You can change this in config.yml"
 main-buy-button: "Buy a Tag"
 main-sell-button: "Sell Your Tag"
+main-locker-button: "Tag Locker"
 main-exit-button: "Exit from KygekTagsShop"
 
 # KygekTagsShop buy tags form
 # Use "{player}" to display the player name, "&" as formatting codes, "\n" to break new line
 buy-title: "KygekTagsShop - Buy Tag"
-buy-content: "What tag do you want to buy? You can only have 1 tag at a time!"
+buy-content: "What tag do you want to buy? You can own multiple tags."
 buy-dropdown: "Select tag you want to buy"
 buy-confirm-title: "KygekTagsShop - Confirmation"
 tag-exists-title: "KygekTagsShop - Warning"
@@ -68,6 +69,9 @@ tag-exists-button: "Back"
 buy-confirm-content: "Are you sure you want to buy the tag {tagname} for {tagprice}?"
 buy-confirm-agree-button: "Yes"
 buy-confirm-disagree-button: "No"
+buy-empty-title: "KygekTagsShop - Buy Tag"
+buy-empty-content: "You already own every configured tag."
+buy-empty-button: "Back"
 
 # KygekTagsShop sell tags form
 # Use "{player}" to display the player name, "&" as formatting codes, "\n" to break new line
@@ -79,6 +83,14 @@ sell-disagree-button: "No"
 no-tag-title: "KygekTagsShop - Warning"
 no-tag-content: "You do not have any tag to sell"
 no-tag-button: "Back"
+
+# KygekTagsShop tag locker form
+locker-title: "KygekTagsShop - Tag Locker"
+locker-content: "Select a tag to make it active."
+locker-empty-content: "You do not own any tags yet."
+locker-active-prefix: "§a[Active] §r"
+locker-unequip-button: "Unequip active tag"
+locker-back-button: "Back"
 #########################
 
 ##### TAGS SETTINGS #####
@@ -133,6 +145,6 @@ database:
 
 ##### DANGER ZONE #####
 # Do not change this (Only for internal use)!
-config-version: "1.1.7"
+config-version: "1.1.8"
 #######################
 ...

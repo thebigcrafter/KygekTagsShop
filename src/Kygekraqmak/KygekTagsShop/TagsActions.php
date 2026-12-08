@@ -35,7 +35,9 @@ use poggit\libasynql\DataConnector;
 use function array_keys;
 use function array_values;
 use function explode;
+use function in_array;
 use function is_array;
+use function is_numeric;
 use function is_string;
 use function preg_match;
 use function str_replace;
@@ -48,7 +50,7 @@ use function strtolower;
  * @package Kygekraqmak\KygekTagsShop
  */
 class TagsActions {
-	public const API_VERSION = 1.2;
+	public const API_VERSION = 1.3;
 
 	/** @var TagsShop */
 	private $plugin;
@@ -189,8 +191,173 @@ class TagsActions {
 	 *
 	 * Returns null if player doesn't have tag
 	 */
-	public function getPlayerTag(Player $player, Closure $callback) : void {
-		$this->getData($player, $callback);
+	public function getPlayerTag(Player $player, Closure $callback, ?Closure $onError = null) : void {
+		$this->getData($player, $callback, $onError);
+	}
+
+	/**
+	 * Gets all tag IDs owned by a player.
+	 *
+	 * @param Closure(list<int>): void $callback
+	 */
+	public function getPlayerTags(Player $player, Closure $callback, ?Closure $onError = null) : void {
+		$this->data->executeSelect(
+			"kygektagsshop.get_owned",
+			["player" => strtolower($player->getName())],
+			static function (array $rows) use ($callback) : void {
+				$tagIds = [];
+				foreach ($rows as $row) {
+					$tagId = is_array($row) ? ($row["tagid"] ?? null) : null;
+					if (is_numeric($tagId) && !in_array((int) $tagId, $tagIds, true)) {
+						$tagIds[] = (int) $tagId;
+					}
+				}
+				$callback($tagIds);
+			},
+			$onError,
+		);
+	}
+
+	/**
+	 * Grants a tag without charging money. This is intended for integrations such as crate plugins.
+	 *
+	 * @param Closure(): void|null $onSuccess
+	 * @param Closure(): void|null $onError
+	 */
+	public function grantPlayerTag(
+		Player $player,
+		int $tagid,
+		bool $activate = true,
+		?Closure $onSuccess = null,
+		?Closure $onError = null,
+	) : void {
+		if (!$this->tagExists($tagid)) {
+			$onError?->__invoke();
+			return;
+		}
+		$transactionKey = strtolower($player->getName());
+		if (isset($this->pendingTransactions[$transactionKey])) {
+			$onError?->__invoke();
+			return;
+		}
+		$this->pendingTransactions[$transactionKey] = true;
+
+		$success = function () use ($player, $tagid, $activate, $onSuccess, $transactionKey) : void {
+			unset($this->pendingTransactions[$transactionKey]);
+			$this->setUperm($player, $tagid);
+			if ($activate) {
+																	$this->applyTagDisplayName($player, $tagid);
+			}
+			$onSuccess?->__invoke();
+		};
+		$error = function () use ($transactionKey, $onError) : void {
+			unset($this->pendingTransactions[$transactionKey]);
+			$onError?->__invoke();
+		};
+
+		if ($activate) {
+			$this->setData($player, $tagid, $success, $error);
+			return;
+		}
+
+		$this->data->executeChange(
+			"kygektagsshop.add_owned",
+			[
+				"player" => strtolower($player->getName()),
+				"tagid" => $tagid,
+			],
+			static function () use ($success) : void {
+				$success();
+			},
+			$error,
+		);
+	}
+
+	/**
+	 * Activates a tag the player already owns without charging them.
+	 *
+	 * @param Closure(): void|null $onSuccess
+	 * @param Closure(): void|null $onError
+	 */
+	public function selectPlayerTag(
+		Player $player,
+		int $tagid,
+		?Closure $onSuccess = null,
+		?Closure $onError = null,
+	) : void {
+		if (!$this->tagExists($tagid)) {
+			$onError?->__invoke();
+			return;
+		}
+		$transactionKey = strtolower($player->getName());
+		if (isset($this->pendingTransactions[$transactionKey])) {
+			$onError?->__invoke();
+			return;
+		}
+		$this->pendingTransactions[$transactionKey] = true;
+
+		$this->getPlayerTags($player, function (array $tagIds) use (
+			$player,
+			$tagid,
+			$onSuccess,
+			$onError,
+			$transactionKey,
+		) : void {
+			if (!in_array($tagid, $tagIds, true)) {
+				unset($this->pendingTransactions[$transactionKey]);
+				$onError?->__invoke();
+				return;
+			}
+
+			$this->setActiveData(
+				$player,
+				$tagid,
+				function () use ($player, $tagid, $onSuccess, $transactionKey) : void {
+					unset($this->pendingTransactions[$transactionKey]);
+									$this->applyTagDisplayName($player, $tagid);
+					$onSuccess?->__invoke();
+				},
+				function () use ($transactionKey, $onError) : void {
+					unset($this->pendingTransactions[$transactionKey]);
+					$onError?->__invoke();
+				},
+			);
+		}, function () use ($transactionKey, $onError) : void {
+			unset($this->pendingTransactions[$transactionKey]);
+			$onError?->__invoke();
+		});
+	}
+
+	/**
+	 * Clears the active tag while keeping the player's owned tags.
+	 *
+	 * @param Closure(): void|null $onSuccess
+	 * @param Closure(): void|null $onError
+	 */
+	public function clearActiveTag(
+		Player $player,
+		?Closure $onSuccess = null,
+		?Closure $onError = null,
+	) : void {
+		$transactionKey = strtolower($player->getName());
+		if (isset($this->pendingTransactions[$transactionKey])) {
+			$onError?->__invoke();
+			return;
+		}
+		$this->pendingTransactions[$transactionKey] = true;
+		$this->setActiveData(
+			$player,
+			-1,
+			function () use ($player, $onSuccess, $transactionKey) : void {
+				unset($this->pendingTransactions[$transactionKey]);
+				$player->setDisplayName($player->getName());
+				$onSuccess?->__invoke();
+			},
+			function () use ($transactionKey, $onError) : void {
+				unset($this->pendingTransactions[$transactionKey]);
+				$onError?->__invoke();
+			},
+		);
 	}
 
 	public function unSetUperm(Player $player, int $tagid) : void {
@@ -222,11 +389,13 @@ class TagsActions {
 		if (isset($this->pendingTransactions[$transactionKey])) {
 			return;
 		}
+		$this->pendingTransactions[$transactionKey] = true;
 		$this->getPlayerTag($player, function (int $tagid) use (
 			$player,
 			$transactionKey,
 		) : void {
 			if ($tagid == -1) {
+				unset($this->pendingTransactions[$transactionKey]);
 				$player->sendMessage(
 					$this->plugin->messages["kygektagsshop.warning.playerhasnotag"],
 				);
@@ -235,9 +404,9 @@ class TagsActions {
 			if ($this->economyEnabled) {
 				$tagprice = $this->getTagPrice($tagid);
 				if ($tagprice === null) {
+					unset($this->pendingTransactions[$transactionKey]);
 					return;
 				}
-				$this->pendingTransactions[$transactionKey] = true;
 				$this->getEconomyProvider()->addMoney(
 					$player,
 					$tagprice,
@@ -250,49 +419,95 @@ class TagsActions {
 							);
 							return;
 						}
-
-						$this->removeData($player, function () use ($player, $tagid, $tagprice, $transactionKey) : void {
-							unset($this->pendingTransactions[$transactionKey]);
-							(new TagSellEvent($player, $tagid))->call();
-							// TODO: Set player display name to original display name after the database schema supports it.
-							$player->setDisplayName($player->getName());
-							if ($this->purePermsEnabled) {
-								$this->unSetUperm($player, $tagid);
-							}
-							$player->sendMessage(
-								str_replace(
-									"{price}",
-									"$" . $tagprice,
-									$this->plugin->messages["kygektagsshop.info.economyselltagsuccess"],
-								),
-							);
-						}, function () use ($player, $tagprice, $transactionKey) : void {
-							$this->getEconomyProvider()->takeMoney(
-								$player,
-								$tagprice,
-								function (bool $refunded) use ($player, $transactionKey) : void {
-									unset($this->pendingTransactions[$transactionKey]);
-									if (!$refunded) {
-										$this->plugin->getLogger()->warning("KygekTagsShop could not reverse a failed tag sale.");
-									}
-									$player->sendMessage(
-										$this->plugin->messages["kygektagsshop.warning.transactionfailed"] ??
-											"The transaction failed; your tag was not changed.",
-									);
-								},
-							);
-						});
+						$this->completeTagSale($player, $tagid, $tagprice, $transactionKey, true);
 					},
 				);
 				return;
 			}
 
-			(new TagSellEvent($player, $tagid))->call();
-			$this->removeData($player);
-			$player->setDisplayName($player->getName());
+			$this->completeTagSale($player, $tagid, 0, $transactionKey, false);
+		}, function () use ($player, $transactionKey) : void {
+			unset($this->pendingTransactions[$transactionKey]);
 			$player->sendMessage(
-				$this->plugin->messages["kygektagsshop.info.freeselltagsuccess"],
+				$this->plugin->messages["kygektagsshop.warning.transactionfailed"] ??
+					"The transaction failed; your tag was not changed.",
 			);
+		});
+	}
+
+	private function completeTagSale(
+		Player $player,
+		int $tagid,
+		int $tagprice,
+		string $transactionKey,
+		bool $paid,
+	) : void {
+		$this->removeOwnedTag(
+			$player,
+			$tagid,
+			function () use ($player, $tagid, $tagprice, $transactionKey, $paid) : void {
+				unset($this->pendingTransactions[$transactionKey]);
+				(new TagSellEvent($player, $tagid))->call();
+				$this->removeTagPermissionsNotOwned($player, $tagid);
+				$message = $paid
+					? str_replace(
+						"{price}",
+						"$" . $tagprice,
+						$this->plugin->messages["kygektagsshop.info.economyselltagsuccess"],
+					)
+					: $this->plugin->messages["kygektagsshop.info.freeselltagsuccess"];
+				$player->sendMessage($message);
+			},
+			function () use ($player, $tagprice, $transactionKey, $paid) : void {
+				if (!$paid) {
+					unset($this->pendingTransactions[$transactionKey]);
+					$player->sendMessage(
+						$this->plugin->messages["kygektagsshop.warning.transactionfailed"] ??
+							"The transaction failed; your tag was not changed.",
+					);
+					return;
+				}
+
+				$this->getEconomyProvider()->takeMoney(
+					$player,
+					$tagprice,
+					function (bool $refunded) use ($player, $transactionKey) : void {
+						unset($this->pendingTransactions[$transactionKey]);
+						if (!$refunded) {
+							$this->plugin->getLogger()->warning("KygekTagsShop could not reverse a failed tag sale.");
+						}
+						$player->sendMessage(
+							$this->plugin->messages["kygektagsshop.warning.transactionfailed"] ??
+								"The transaction failed; your tag was not changed.",
+						);
+					},
+				);
+			},
+		);
+	}
+
+	private function removeTagPermissionsNotOwned(Player $player, int $removedTagId) : void {
+		if (!$this->purePermsEnabled) {
+			return;
+		}
+
+		$removedPermissions = $this->getTagPermissions($removedTagId) ?? [];
+		$this->getPlayerTags($player, function (array $tagIds) use ($player, $removedPermissions) : void {
+			$ownedPermissions = [];
+			foreach ($tagIds as $tagid) {
+				foreach ($this->getTagPermissions($tagid) ?? [] as $permission) {
+					$ownedPermissions[$permission] = true;
+				}
+			}
+
+			foreach ($removedPermissions as $permission) {
+				if ($permission !== "" && !isset($ownedPermissions[$permission])) {
+					TagsShop::getInstance()
+						->getPurePerms()
+						->getUserDataMgr()
+						->unsetPermission($player, $permission);
+				}
+			}
 		});
 	}
 
@@ -324,23 +539,27 @@ class TagsActions {
 			);
 			return;
 		}
+		if (!$this->tagExists($tagid)) {
+			return;
+		}
 		$transactionKey = strtolower($player->getName());
 		if (isset($this->pendingTransactions[$transactionKey])) {
 			return;
 		}
-		$this->getPlayerTag($player, function (?int $currentid) use (
+		$this->pendingTransactions[$transactionKey] = true;
+		$this->getPlayerTags($player, function (array $tagIds) use (
 			$player,
 			$tagid,
 			$transactionKey,
 		) : void {
-			if ($currentid == $tagid) {
+			if (in_array($tagid, $tagIds, true)) {
+				unset($this->pendingTransactions[$transactionKey]);
 				$player->sendMessage(
 					$this->plugin->messages["kygektagsshop.warning.playerhastag"],
 				);
 				return;
 			}
 			if ($this->economyEnabled) {
-				$this->pendingTransactions[$transactionKey] = true;
 				$this->getEconomyProvider()->getMoney(
 					$player,
 					function (float|int $balance) use (
@@ -384,16 +603,7 @@ class TagsActions {
 								$this->setData($player, $tagid, function () use ($player, $tagid, $tagprice, $transactionKey) : void {
 									unset($this->pendingTransactions[$transactionKey]);
 									(new TagBuyEvent($player, $tagid))->call();
-									// TODO: Store original player display name after the database schema supports it.
-									$displayName = $player->getDisplayName();
-									$tag = $this->getTagName($tagid) ?? "Unknown tag";
-									$player->setDisplayName(
-										str_replace(
-											["{displayname}", "{tag}"],
-											[$displayName, $tag],
-											$this->getDisplayNameFormat(),
-										),
-									);
+									$this->applyTagDisplayName($player, $tagid);
 									if ($this->purePermsEnabled) {
 										$this->setUperm($player, $tagid);
 									}
@@ -427,13 +637,26 @@ class TagsActions {
 				return;
 			}
 
-			(new TagBuyEvent($player, $tagid))->call();
-			$this->setData($player, $tagid);
-			$player->setDisplayName(
-				$player->getName() . " " . $this->getTagName($tagid),
-			);
+			$this->setData($player, $tagid, function () use ($player, $tagid, $transactionKey) : void {
+				unset($this->pendingTransactions[$transactionKey]);
+				(new TagBuyEvent($player, $tagid))->call();
+				$this->applyTagDisplayName($player, $tagid);
+				$this->setUperm($player, $tagid);
+				$player->sendMessage(
+					$this->plugin->messages["kygektagsshop.info.freebuytagsuccess"],
+				);
+			}, function () use ($player, $transactionKey) : void {
+				unset($this->pendingTransactions[$transactionKey]);
+				$player->sendMessage(
+					$this->plugin->messages["kygektagsshop.warning.transactionfailed"] ??
+						"The transaction failed; your tag was not changed.",
+				);
+			});
+		}, function () use ($player, $transactionKey) : void {
+			unset($this->pendingTransactions[$transactionKey]);
 			$player->sendMessage(
-				$this->plugin->messages["kygektagsshop.info.freebuytagsuccess"],
+				$this->plugin->messages["kygektagsshop.warning.transactionfailed"] ??
+					"The transaction failed; your tag was not changed.",
 			);
 		});
 	}
@@ -446,10 +669,24 @@ class TagsActions {
 		return is_string($value) && $value !== "" ? $value : "{displayname} {tag}";
 	}
 
+	private function applyTagDisplayName(Player $player, int $tagid) : void {
+		$tagName = $this->getTagName($tagid);
+		if ($tagName === null) {
+			return;
+		}
+		$player->setDisplayName(
+			str_replace(
+				["{displayname}", "{tag}"],
+				[$player->getName(), $tagName],
+				$this->getDisplayNameFormat(),
+			),
+		);
+	}
+
 	/**
 	 * Gets the tag ID of a player from KygekTagsShop database
 	 */
-	private function getData(Player $player, Closure $callback) : void {
+	private function getData(Player $player, Closure $callback, ?Closure $onError = null) : void {
 		$this->data->executeSelect(
 			"kygektagsshop.get",
 			[
@@ -464,6 +701,7 @@ class TagsActions {
 					$callback(is_numeric($tagid) ? (int) $tagid : -1);
 				}
 			},
+			$onError,
 		);
 	}
 
@@ -477,35 +715,73 @@ class TagsActions {
 		$error = static function () use ($onError) : void {
 			$onError?->__invoke();
 		};
-		$this->data->executeSelect(
-			"kygektagsshop.get",
+		$this->data->executeChange(
+			"kygektagsshop.set_owned_active",
 			[
 				"player" => strtolower($player->getName()),
+				"tagid" => $tagid,
 			],
-			function (array $data) use ($player, $tagid, $success, $error) {
-				if (empty($data)) {
-					$this->data->executeInsert("kygektagsshop.insert", [
-						"player" => strtolower($player->getName()),
-						"tagid" => $tagid,
-					], $success, $error);
-				} else {
-					$this->data->executeChange("kygektagsshop.update", [
-						"player" => strtolower($player->getName()),
-						"tagid" => $tagid,
-					], $success, $error);
-				}
+			static function () use ($success) : void {
+				$success();
 			},
 			$error,
 		);
 	}
 
 	/**
-	 * Removes player tag ID from KygekTagsShop database
+	 * Updates the selected tag without changing ownership.
 	 */
-	private function removeData(Player $player, ?Closure $onSuccess = null, ?Closure $onError = null) : void {
-		$this->data->executeChange("kygektagsshop.remove", [
-			"player" => strtolower($player->getName()),
-		], $onSuccess, $onError);
+	private function setActiveData(
+		Player $player,
+		int $tagid,
+		?Closure $onSuccess = null,
+		?Closure $onError = null,
+	) : void {
+		$this->data->executeChange(
+			"kygektagsshop.set_active",
+			[
+				"player" => strtolower($player->getName()),
+				"tagid" => $tagid,
+			],
+			static function () use ($onSuccess) : void {
+				$onSuccess?->__invoke();
+			},
+			static function () use ($onError) : void {
+				$onError?->__invoke();
+			},
+		);
+	}
+
+	/**
+	 * Removes an owned tag and selects another owned tag if one remains.
+	 */
+	private function removeOwnedTag(
+		Player $player,
+		int $tagid,
+		?Closure $onSuccess = null,
+		?Closure $onError = null,
+	) : void {
+		$this->data->executeChange(
+			"kygektagsshop.remove_owned_and_select",
+			[
+				"player" => strtolower($player->getName()),
+				"tagid" => $tagid,
+			],
+			function () use ($player, $onSuccess) : void {
+				$this->getPlayerTag($player, function (int $activeTagId) use ($player, $onSuccess) : void {
+					if ($activeTagId >= 0) {
+						$this->applyTagDisplayName($player, $activeTagId);
+					} else {
+						$player->setDisplayName($player->getName());
+					}
+					$onSuccess?->__invoke();
+				}, function () use ($player, $onSuccess) : void {
+					$player->setDisplayName($player->getName());
+					$onSuccess?->__invoke();
+				});
+			},
+			$onError,
+		);
 	}
 
 	/**

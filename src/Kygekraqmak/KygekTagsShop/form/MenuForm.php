@@ -44,6 +44,7 @@ class MenuForm {
 		if (self::configBool("enable-selling", true)) {
 			$actions[] = "sell";
 		}
+		$actions[] = "locker";
 		$actions[] = "exit";
 
 		$form = new SimpleForm(function (Player $player, $data = null) use ($actions) {
@@ -53,15 +54,7 @@ class MenuForm {
 			$action = is_int($data) ? ($actions[$data] ?? null) : null;
 			switch ($action) {
 				case "buy":
-					TagsShop::getAPI()->getPlayerTag($player, function (
-						int $tagid,
-					) use ($player) : void {
-						if ($tagid !== -1) {
-							BuyForm::tagExistsForm($player);
-						} else {
-							BuyForm::tagsListForm($player);
-						}
-					});
+					BuyForm::tagsListForm($player);
 					break;
 				case "sell":
 					TagsShop::getAPI()->getPlayerTag($player, function (
@@ -73,6 +66,9 @@ class MenuForm {
 							SellForm::sellTagForm($player, $tagid);
 						}
 					});
+					break;
+				case "locker":
+					TagsLockerForm::show($player);
 					break;
 			}
 		});
@@ -93,6 +89,7 @@ class MenuForm {
 			$button = match ($action) {
 				"buy" => "main-buy-button",
 				"sell" => "main-sell-button",
+				"locker" => "main-locker-button",
 				default => "main-exit-button",
 			};
 			$form->addButton(

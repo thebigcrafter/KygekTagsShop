@@ -32,27 +32,45 @@ use pocketmine\player\Player;
 use Vecnavium\FormsUI\CustomForm;
 use Vecnavium\FormsUI\SimpleForm;
 use function array_keys;
+use function in_array;
 
 class BuyForm extends MenuForm {
 	public static function tagsListForm(Player $player) : void {
+		TagsShop::getAPI()->getPlayerTags($player, function (array $ownedTagIds) use ($player) : void {
+			self::availableTagsForm($player, $ownedTagIds);
+		});
+	}
+
+	/** @param list<int> $ownedTagIds */
+	private static function availableTagsForm(Player $player, array $ownedTagIds) : void {
 		$tagdisplay = [];
+		$tagIds = [];
 		$allTags = TagsShop::getAPI()->getAllTags();
 		if ($allTags === null) {
 			return;
 		}
-		foreach ($allTags as $tags) {
+		foreach ($allTags as $tagid => $tags) {
+			if (in_array($tagid, $ownedTagIds, true)) {
+				continue;
+			}
 			$tagdisplay[] = array_keys($tags)[0];
+			$tagIds[] = $tagid;
 		}
 
-		$form = new CustomForm(function (Player $player, $data = null) {
+		if ($tagdisplay === []) {
+			self::noAvailableTagsForm($player);
+			return;
+		}
+
+		$form = new CustomForm(function (Player $player, $data = null) use ($tagIds) {
 			if ($data === null) {
 				if (parent::configBool("return-when-closed")) {
 					parent::menuForm($player);
 				}
 				return true;
 			}
-			if (is_array($data) && isset($data[1]) && is_int($data[1])) {
-				self::confirmBuyForm($player, $data[1]);
+			if (is_array($data) && isset($data[1]) && is_int($data[1]) && isset($tagIds[$data[1]])) {
+				self::confirmBuyForm($player, $tagIds[$data[1]]);
 			}
 		});
 
@@ -75,6 +93,22 @@ class BuyForm extends MenuForm {
 			),
 			$tagdisplay,
 		);
+		$player->sendForm($form);
+	}
+
+	private static function noAvailableTagsForm(Player $player) : void {
+		$form = new SimpleForm(function (Player $player, $data = null) : void {
+			if ($data === null) {
+				if (parent::configBool("return-when-closed")) {
+					parent::menuForm($player);
+				}
+				return;
+			}
+			parent::menuForm($player);
+		});
+		$form->setTitle(Replace::replaceGeneric($player, parent::configString("buy-empty-title")));
+		$form->setContent(Replace::replaceGeneric($player, parent::configString("buy-empty-content")));
+		$form->addButton(Replace::replaceGeneric($player, parent::configString("buy-empty-button")));
 		$player->sendForm($form);
 	}
 
