@@ -36,6 +36,9 @@ prefix: ""
 enable-buying: true
 enable-selling: true
 
+# Enable SimpleEconomy integration. Disabled or unavailable economy makes all tags free.
+enable-economy: true
+
 # Tag delivery mode. VISUAL applies the tag immediately; ITEM gives a redeemable name-tag voucher.
 tag-type: VISUAL
 
@@ -148,6 +151,6 @@ database:
 
 ##### DANGER ZONE #####
 # Do not change this (Only for internal use)!
-config-version: "1.1.8"
+config-version: "1.2.0"
 #######################
 ...

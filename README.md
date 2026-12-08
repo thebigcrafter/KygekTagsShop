@@ -13,7 +13,7 @@
 
 - PHP 8.4.
 - Axolotl-PM API 5.0.0 minimum, with compatibility checked through PocketMine-MP release 5.52.0.
-- SimpleEconomy is optional. When it is unavailable, the plugin follows the configured no-economy behavior and tags are free.
+- SimpleEconomy is optional and can be disabled with `enable-economy`. When disabled or unavailable, tags are free.
 - PurePerms is optional. When it is available, tag permissions are managed through it.
 
 KygekTagsShop is an Axolotl-PM plugin that lets players buy, sell and display configurable name tags through forms.
@@ -58,6 +58,7 @@ The generated `config.yml` controls:
 - Command description and aliases.
 - Whether the plugin returns to a previous form after closing one.
 - The tag list, prices, required permissions, independent buy and sell switches, and player display-name format.
+- `enable-economy`, which controls SimpleEconomy integration independently from buying and selling.
 - `tag-type`, which is `VISUAL` by default or `ITEM` to issue claimable name-tag vouchers for shop purchases.
 - SQLite or MySQL connection settings and the asynchronous query worker limit.
 

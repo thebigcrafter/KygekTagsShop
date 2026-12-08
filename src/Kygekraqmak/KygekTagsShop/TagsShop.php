@@ -214,17 +214,19 @@ class TagsShop extends PluginBase implements Listener {
 		];
 
 		$this->initializeLangs();
-		HConfig::verifyConfigVersion($this->getConfig(), "1.1.9");
+		HConfig::verifyConfigVersion($this->getConfig(), "1.2.0");
 
-		EconomyProviderAPI::init();
-		try {
-			$this->economyProvider = EconomyProviderAPI::getProvider("simpleeconomy");
-			$this->economyEnabled = true;
-		} catch (MissingProviderDependencyException) {
-			if ($this->config["notify-no-economyapi"] === true) {
-				$this->getLogger()->notice(
-					$this->messages["kygektagsshop.notice.noeconomyapi"],
-				);
+		if (($this->config["enable-economy"] ?? true) === true) {
+			EconomyProviderAPI::init();
+			try {
+				$this->economyProvider = EconomyProviderAPI::getProvider("simpleeconomy");
+				$this->economyEnabled = true;
+			} catch (MissingProviderDependencyException) {
+				if ($this->config["notify-no-economyapi"] === true) {
+					$this->getLogger()->notice(
+						$this->messages["kygektagsshop.notice.noeconomyapi"],
+					);
+				}
 			}
 		}
 
@@ -284,6 +286,7 @@ class TagsShop extends PluginBase implements Listener {
 	private function migrateConfig() : void {
 		$config = $this->getConfig();
 		$defaults = [
+			"enable-economy" => true,
 			"enable-buying" => true,
 			"enable-selling" => true,
 			"tag-type" => "VISUAL",
@@ -310,8 +313,8 @@ class TagsShop extends PluginBase implements Listener {
 			$config->set("buy-content", "What tag do you want to buy? You can own multiple tags.");
 			$changed = true;
 		}
-		if ($config->get("config-version") !== "1.1.9") {
-			$config->set("config-version", "1.1.9");
+		if ($config->get("config-version") !== "1.2.0") {
+			$config->set("config-version", "1.2.0");
 			$changed = true;
 		}
 
