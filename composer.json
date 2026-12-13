@@ -35,7 +35,7 @@
         "sof3/libasynql": "^4.1.7"
     },
     "require-dev": {
-        "sof3/pharynx": "^0.2",
+        "sof3/pharynx": "^0.3",
         "friendsofphp/php-cs-fixer": "^3.17",
         "phpstan/phpstan": "^2.1",
         "axolotl-pm/pocketmine-mp": "5.52.0"
